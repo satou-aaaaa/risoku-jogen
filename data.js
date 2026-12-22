@@ -45,12 +45,23 @@
   // part:pickN:begin（shared-workflows の template/parts/data/pickN.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
   function pickN(R, a, n) { return shuffle(R, a).slice(0, n); }
   // part:pickN:end
+  // part:freshTag:begin（shared-workflows の template/parts/data/freshTag.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function freshTag(tag, from) { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= from; }
+  // part:freshTag:end
+  // part:wrongByRank:begin（shared-workflows の template/parts/data/wrongByRank.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function wrongByRank(R, ans, pool, n) { const u = [...new Set(pool)].filter((v) => v !== ans), lo = u.filter((v) => v < ans), hi = u.filter((v) => v > ans); if (lo.length + hi.length < n) return pickN(R, u, n); const a = Math.max(0, n - hi.length), b = Math.min(n, lo.length), r = a + Math.floor(R() * (b - a + 1)); return [...pickN(R, lo, r), ...pickN(R, hi, n - r)]; }
+  // part:wrongByRank:end
   const MEDIA = { ritsu: "上限は？", keisan: "超えた分", tenbiki: "天引き", minashi: "手数料も？", songai: "遅れたら" };
   const WHO = ["Aさん", "Bさん", "Cさん", "Dさん"];
   const FROM = ["知人", "友人", "親せき", "会社の先輩"];
   const nOpt = (lv) => (lv === 0 ? 3 : 4);
+  // 数の選び肢は、2026-12-24 以降の日と練習だけ「正解より小さい選び肢の数」をどれも同じ割合にする（正解がいつも大きさの真ん中、をなくす。過去の日の問題は変えない）
+  let FRESH = false;
+  const numOf = (o) => { const ms = String(o).replace(/(\d),(?=\d{3})/g, "$1").match(/-?\d+(?:\.\d+)?万?/g); return ms && ms.length === 1 ? parseFloat(ms[0]) * (ms[0].endsWith("万") ? 1e4 : 1) : NaN; };
   function choose(R, lv, ans, pool) {
-    const wrong = pickN(R, [...new Set(pool)].filter((x) => x !== ans), nOpt(lv) - 1);
+    const u = [...new Set(pool)].filter((x) => x !== ans), n = nOpt(lv) - 1, byNum = new Map(u.map((x) => [numOf(x), x]));
+    const wrong = FRESH && Number.isFinite(numOf(ans)) && byNum.size === u.length && !byNum.has(NaN) && byNum.size >= n && !byNum.has(numOf(ans))
+      ? wrongByRank(R, numOf(ans), [...byNum.keys()], n).map((v) => byNum.get(v)) : pickN(R, u, n);
     return shuffle(R, [ans, ...wrong]);
   }
   // 金額は「〇万〇〇〇〇円」で出す（10000円未満は「〇〇円」）
@@ -194,6 +205,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
+    FRESH = freshTag(tag, "2026-12-24");
     const p = k.make(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.media], type: "act", rev: false, src: k.src.map((s) => SRC[s]), ...p };
   }
